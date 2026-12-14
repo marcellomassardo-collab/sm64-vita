@@ -481,9 +481,15 @@ ifeq ($(TARGET_WEB),1)
   PLATFORM_LDFLAGS := -lm -no-pie -s TOTAL_MEMORY=20MB -g4 --source-map-base http://localhost:8080/ -s "EXTRA_EXPORTED_RUNTIME_METHODS=['callMain']"
 endif
 ifeq ($(TARGET_VITA),1)
-  PLATFORM_CFLAGS := $(OPT_FLAGS) $(INCLUDE_CFLAGS) $(VERSION_CFLAGS) $(GRUCODE_CFLAGS) -Wfatal-errors -fsigned-char -DTARGET_VITA -D__vita__
+  # vitaGL must be built with ENABLE_LEGACY_PIPELINE=1 (vglVertexAttribPointer and
+  # friends). Point VITAGL_DIR at its tree to use it instead of the SDK's copy.
+  ifdef VITAGL_DIR
+    VITAGL_CFLAGS := -I$(VITAGL_DIR)/source
+    VITAGL_LDFLAGS := -L$(VITAGL_DIR)
+  endif
+  PLATFORM_CFLAGS := $(OPT_FLAGS) $(INCLUDE_CFLAGS) $(VERSION_CFLAGS) $(GRUCODE_CFLAGS) $(VITAGL_CFLAGS) -Wfatal-errors -fpermissive -Wno-implicit-function-declaration -Wno-incompatible-pointer-types -Wno-int-conversion -fsigned-char -DTARGET_VITA -D__vita__
   PLATFORM_LDFLAGS := -Wl,-q \
-    -lvitaGL -lvitashark -lSDL2 \
+    $(VITAGL_LDFLAGS) -lvitaGL -lvitashark -lSceShaccCgExt -ltaihen_stub -lSceKernelDmacMgr_stub -lSDL2 -lvitaGL -lSceAudioIn_stub -lSceIme_stub \
     -lScePvf_stub -lmathneon -lSceAppMgr_stub \
     -lSceSysmodule_stub -lSceCtrl_stub -lSceTouch_stub -lm \
     -lSceAppUtil_stub -lc -lScePower_stub -lSceCommonDialog_stub \

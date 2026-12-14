@@ -178,7 +178,7 @@ def main():
                     tbl_file.write(rom[offset : offset + size])
                     tbl_file.close()
                     args = [
-                        "python3",
+                        sys.executable,
                         "tools/disassemble_sound.py",
                         ctl_file.name,
                         tbl_file.name,

@@ -3,6 +3,7 @@
 #include "prevent_bss_reordering.h"
 
 #include "sm64.h"
+#include "engine/math_util.h"
 #include "game/ingame_menu.h"
 #include "graph_node.h"
 #include "behavior_script.h"

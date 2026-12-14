@@ -13,6 +13,7 @@
 #include <vitaGL.h>
 
 #include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
 #include <psp2/message_dialog.h>
 
 #include "gfx_cc.h"
@@ -42,29 +43,29 @@ static uint32_t frame_count;
 static uint32_t window_height;
 
 void check_for_shader_compiler() {
-    if(!vglHasRuntimeShaderCompiler()) {
-        SceMsgDialogParam param;
-        sceMsgDialogParamInit(&param);
+    // vitaGL loads the runtime compiler from one of these two places
+    SceIoStat st;
+    if (sceIoGetstat("ur0:data/libshacccg.suprx", &st) >= 0 || sceIoGetstat("ur0:data/external/libshacccg.suprx", &st) >= 0)
+        return;
 
-        SceMsgDialogUserMessageParam user_msg;
-        memset(&user_msg, 0, sizeof(SceMsgDialogUserMessageParam));
-        user_msg.msg =  "You do not have the runtime shader compiler installed. It must be installed to run this program.\n\n"
-                        "Please check the README.md in the repository for a link to instructions on installing it.";
-        user_msg.buttonType = SCE_MSG_DIALOG_BUTTON_TYPE_OK;
+    SceMsgDialogParam param;
+    sceMsgDialogParamInit(&param);
 
-        param.userMsgParam = &user_msg;
-        param.mode = SCE_MSG_DIALOG_MODE_USER_MSG;
-        sceMsgDialogInit(&param);
+    SceMsgDialogUserMessageParam user_msg;
+    memset(&user_msg, 0, sizeof(SceMsgDialogUserMessageParam));
+    user_msg.msg =  "You do not have the runtime shader compiler installed. It must be installed to run this program.\n\n"
+                    "Please check the README.md in the repository for a link to instructions on installing it.";
+    user_msg.buttonType = SCE_MSG_DIALOG_BUTTON_TYPE_OK;
 
-        while (sceMsgDialogGetStatus() != SCE_COMMON_DIALOG_STATUS_FINISHED) {
-            vglStartRendering();
-            glClear(GL_COLOR_BUFFER_BIT);
-            vglStopRenderingInit();
-            vglUpdateCommonDialog();
-            vglStopRenderingTerm();
-        }
-        sceKernelExitProcess(0);
+    param.userMsgParam = &user_msg;
+    param.mode = SCE_MSG_DIALOG_MODE_USER_MSG;
+    sceMsgDialogInit(&param);
+
+    while (sceMsgDialogGetStatus() != SCE_COMMON_DIALOG_STATUS_FINISHED) {
+        glClear(GL_COLOR_BUFFER_BIT);
+        vglSwapBuffers(GL_TRUE);
     }
+    sceKernelExitProcess(0);
 }
 
 static bool gfx_vitagl_z_is_from_0_to_1(void) {
@@ -318,12 +319,12 @@ static struct ShaderProgram *gfx_vitagl_create_and_load_new_shader(uint32_t shad
     const GLint lengths[2] = { vs_len, fs_len };
     GLint success;
 
-    GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
+    GLuint vertex_shader = glCreateShader(GL_CG_VERTEX_SHADER_EXT) /* Cg source: plain GL_VERTEX_SHADER means GLSL to vitaGL */;
     glShaderSource(vertex_shader, 1, &sources[0], &lengths[0]);
     glCompileShader(vertex_shader);
     glGetShaderiv(vertex_shader, GL_COMPILE_STATUS, &success);
 
-    GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
+    GLuint fragment_shader = glCreateShader(GL_CG_FRAGMENT_SHADER_EXT);
     glShaderSource(fragment_shader, 1, &sources[1], &lengths[1]);
     glCompileShader(fragment_shader);
     glGetShaderiv(fragment_shader, GL_COMPILE_STATUS, &success);
@@ -469,7 +470,7 @@ static void gfx_vitagl_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_
     const size_t count = buf_vbo_num_tris * 3;
 
     vglVertexAttribPointer(0, cur_shader->num_floats, GL_FLOAT, GL_FALSE, 0, count, buf_vbo);
-    vglDrawObjects(GL_TRIANGLES, count, false);
+    vglDrawObjects(GL_TRIANGLES, count);
 }
 
 static void gfx_vitagl_init(void) {
@@ -479,8 +480,6 @@ static void gfx_vitagl_init(void) {
     for (uint16_t i = 0; i < 8192; ++i)
         vgl_indices[i] = i;
 
-    vglEnableRuntimeShaderCompiler(GL_TRUE);
-    vglUseVram(GL_TRUE);
     vglWaitVblankStart(GL_TRUE);
 
     vglInitExtended(0x1000000, 960, 544, 0x6000000, SCE_GXM_MULTISAMPLE_4X);
@@ -498,7 +497,6 @@ static void gfx_vitagl_on_resize() {
 
 static void gfx_vitagl_start_frame(void) {
     frame_count++;
-    vglStartRendering();
 
     glDisable(GL_SCISSOR_TEST);
     glDepthMask(GL_TRUE); // Must be set to clear Z-buffer
